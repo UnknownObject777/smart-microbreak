@@ -17,6 +17,17 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10B981" alt="MIT License" /></a>
 </p>
 
+<p align="center">
+  <img src="assets/promo-poster-zh.jpg" alt="Smart Micro-Break 智能微休息 封面海报" width="100%" />
+</p>
+
+<details>
+  <summary>English Overview Poster / 英文版海报预览</summary>
+  <p align="center">
+    <img src="assets/promo-poster-en.jpg" alt="Smart Micro-Break English Launch Poster" width="100%" />
+  </p>
+</details>
+
 ---
 
 ## 核心设计思想（Design Philosophy）
