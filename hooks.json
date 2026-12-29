@@ -1,0 +1,49 @@
+{
+  "smart-microbreak": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "scripts\\run_hook.cmd --event SessionStart",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "scripts\\run_hook.cmd --event PreInvocation",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command|run_workflow|invoke_subagent|ask_question|search_web",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "scripts\\run_hook.cmd --event PreToolUse",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "run_command|run_workflow|invoke_subagent|ask_question|search_web",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "scripts\\run_hook.cmd --event PostToolUse",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "scripts\\run_hook.cmd --event Stop",
+        "timeout": 5
+      }
+    ]
+  }
+}

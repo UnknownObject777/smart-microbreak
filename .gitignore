@@ -1,0 +1,16 @@
+# Runtime state, personal config (may include tokens), stats, logs, and generated WAVs
+data/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
