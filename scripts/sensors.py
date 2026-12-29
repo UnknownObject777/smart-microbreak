@@ -114,7 +114,7 @@ def get_active_mic_apps() -> list[str]:
 
 def _normalize_mic_entry(raw: str) -> str:
     # NonPackaged keys look like 'C:#Program Files#newmax#NewMax.exe'
-    cleaned = raw.replace("#", "\\")
+    cleaned = raw.replace("#", "/").replace("\\", "/")
     name = Path(cleaned).stem.lower()
     return name or raw.lower()
 
