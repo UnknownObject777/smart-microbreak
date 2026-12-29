@@ -1,0 +1,13 @@
+{
+  "name": "smart-microbreak",
+  "version": "0.2.0",
+  "description": "Agent-aware smart micro-break & flow-protected anti-sedentary plugin: uses AI thinking/tool windows for quick breaks with completion recall, plus natural-breakpoint sedentary reminders with optional screenpipe and Telegram.",
+  "author": {
+    "name": "UnknownObject777",
+    "url": "https://github.com/UnknownObject777"
+  },
+  "homepage": "https://github.com/UnknownObject777/smart-microbreak",
+  "repository": "https://github.com/UnknownObject777/smart-microbreak",
+  "license": "MIT",
+  "hooks": "./hooks/hooks.json"
+}

@@ -18,6 +18,15 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from common import DEFAULT_CONFIG
 from hook_handler import apply_hook_event, hook_response_for_event
+from install_adapters import (
+    install_antigravity,
+    install_claude,
+    install_codex,
+    install_core,
+    install_dsh,
+    install_pi,
+    merge_hooks_map,
+)
 from microbreak_daemon import MicroBreakEngine
 from sensors import detect_meeting
 
@@ -442,6 +451,146 @@ class SmartMicroBreakTests(unittest.TestCase):
         # Clean up isolated test daemon started for tmp data dir
         stop_flag = Path(self._tmp.name) / "daemon.stop"
         stop_flag.write_text("stop\n", encoding="utf-8")
+
+    def test_multi_agent_event_normalization_across_claude_codex_pi_dsh(self) -> None:
+        cfg = copy.deepcopy(DEFAULT_CONFIG)
+        cfg["agent_window"]["thinking_threshold_sec"] = 15
+        cfg["agent_window"]["heavy_tool_threshold_sec"] = 8
+        cfg["agent_window"]["break_cooldown_sec"] = 10
+
+        engine = MicroBreakEngine(notify_fn=self.fake_notify)
+        fg = {"app": "windowsterminal", "title": "Terminal", "locked": False}
+        no_meeting = {"in_meeting": False, "reason": ""}
+        no_sp = {"available": False, "mode": "none"}
+        t0 = 1_700_010_000.0
+
+        # 1. Claude Code: UserPromptSubmit -> PermissionRequest (pauses!) -> Bash pytest -> Stop
+        st = apply_hook_event(
+            {},
+            "UserPromptSubmit",
+            {"session_id": "cc-1", "prompt": "run tests"},
+            now=t0,
+            source="claude-code",
+        )
+        st = apply_hook_event(
+            st, "PermissionRequest", {"session_id": "cc-1"}, now=t0 + 5, source="claude-code"
+        )
+        # While waiting on user permission, must NOT trigger break
+        engine.step(
+            now=t0 + 40,
+            dt_sec=1.0,
+            cfg=cfg,
+            agent_state=st,
+            idle_sec=2.0,
+            fg_info=fg,
+            meeting_info=no_meeting,
+            screenpipe_info=no_sp,
+        )
+        self.assertEqual(len(self.sent), 0)
+
+        st = apply_hook_event(
+            st,
+            "PreToolUse",
+            {"session_id": "cc-1", "tool_name": "Bash", "tool_input": {"command": "pytest -q"}},
+            now=t0 + 45,
+            source="claude-code",
+        )
+        engine.step(
+            now=t0 + 55,
+            dt_sec=1.0,
+            cfg=cfg,
+            agent_state=st,
+            idle_sec=5.0,
+            fg_info=fg,
+            meeting_info=no_meeting,
+            screenpipe_info=no_sp,
+        )
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("Claude Code", self.sent[0]["title"])
+
+        st = apply_hook_event(st, "Stop", {"session_id": "cc-1"}, now=t0 + 60, source="claude-code")
+        engine.step(
+            now=t0 + 61,
+            dt_sec=1.0,
+            cfg=cfg,
+            agent_state=st,
+            idle_sec=12.0,
+            fg_info=fg,
+            meeting_info=no_meeting,
+            screenpipe_info=no_sp,
+        )
+        self.assertEqual(len(self.sent), 2)
+        self.assertIn("Claude Code", self.sent[1]["title"])
+        self.assertEqual(self.sent[1]["event_type"], "recall")
+
+        # 2. Codex, Pi, and DSH event normalization checks
+        st = apply_hook_event(st, "UserPromptSubmit", {"session_id": "cx-1"}, now=t0 + 100, source="codex")
+        self.assertEqual(st["conversations"]["codex:cx-1"]["phase"], "thinking")
+        st = apply_hook_event(st, "agent_start", {"session_id": "pi-1"}, now=t0 + 110, source="pi")
+        self.assertEqual(st["conversations"]["pi:pi-1"]["phase"], "thinking")
+        st = apply_hook_event(
+            st,
+            "tool/call",
+            {"session_id": "dsh-1", "tool_name": "ask_user_question", "tool_input": {}},
+            now=t0 + 120,
+            source="dsh",
+        )
+        self.assertEqual(st["conversations"]["dsh:dsh-1"]["phase"], "waiting_user")
+        st = apply_hook_event(st, "turn/end", {"session_id": "dsh-1"}, now=t0 + 130, source="dsh")
+        self.assertEqual(st["conversations"]["dsh:dsh-1"]["phase"], "idle")
+
+        # Non-Antigravity hosts emit {} on Stop & PreToolUse
+        self.assertEqual(hook_response_for_event("Stop", "claude-code"), {})
+        self.assertEqual(hook_response_for_event("PreToolUse", "codex"), {})
+
+    def test_non_destructive_installer_preserves_existing_hooks_and_uninstalls_cleanly(self) -> None:
+        fake_home = Path(self._tmp.name) / "home"
+        (fake_home / ".claude").mkdir(parents=True)
+        # Pre-existing Orca hook must NEVER be lost
+        existing_claude = {
+            "theme": "dark",
+            "hooks": {
+                "Stop": [
+                    {
+                        "hooks": [
+                            {"type": "command", "command": "C:/orca/claude-hook.cmd || echo {}", "timeout": 10}
+                        ]
+                    }
+                ]
+            },
+        }
+        (fake_home / ".claude" / "settings.json").write_text(
+            json.dumps(existing_claude), encoding="utf-8"
+        )
+
+        core_scripts = install_core(PLUGIN_ROOT, fake_home)
+        install_antigravity(PLUGIN_ROOT, fake_home)
+        install_claude(PLUGIN_ROOT, fake_home, core_scripts)
+        # Run twice to verify strict idempotency
+        install_claude(PLUGIN_ROOT, fake_home, core_scripts)
+        install_codex(PLUGIN_ROOT, fake_home, core_scripts)
+        install_pi(PLUGIN_ROOT, fake_home)
+        install_dsh(PLUGIN_ROOT, fake_home)
+
+        after = json.loads((fake_home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(after["theme"], "dark")
+        stop_hooks = after["hooks"]["Stop"]
+        self.assertEqual(len(stop_hooks), 2)  # 1 Orca + 1 Smart Micro-Break (no duplicate!)
+        self.assertIn("orca", stop_hooks[0]["hooks"][0]["command"])
+        self.assertIn("smart-microbreak", stop_hooks[1]["hooks"][0]["command"])
+
+        self.assertTrue((fake_home / ".codex" / "hooks.json").exists())
+        self.assertTrue((fake_home / ".codex" / "skills" / "smart-microbreak" / "agents" / "openai.yaml").exists())
+        self.assertTrue((fake_home / ".pi" / "agent" / "extensions" / "smart-microbreak.ts").exists())
+        self.assertTrue((fake_home / ".dsh" / "skills" / "smart-microbreak" / "SKILL.md").exists())
+        self.assertTrue((fake_home / ".smart-microbreak" / "adapters" / "dsh" / "package.json").exists())
+
+        # Uninstall Claude adapter must keep Orca hook intact
+        install_claude(PLUGIN_ROOT, fake_home, core_scripts, uninstall=True)
+        after_un = json.loads((fake_home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(after_un["hooks"]["Stop"]), 1)
+        self.assertIn("orca", after_un["hooks"]["Stop"][0]["hooks"][0]["command"])
+        self.assertEqual(merge_hooks_map({}, {}, uninstall=True), {})
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ import datetime as dt
 import json
 import os
 import random
+import shutil
 import subprocess
 import sys
 import time
@@ -14,13 +15,50 @@ from pathlib import Path
 from typing import Any
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+SHARED_HOME_DIR = Path.home() / ".smart-microbreak"
+LEGACY_AGY_DATA_DIR = (
+    Path.home() / ".gemini" / "config" / "plugins" / "smart-microbreak" / "data"
+)
+
+AGENT_DISPLAY_NAMES: dict[str, str] = {
+    "antigravity": "Antigravity",
+    "claude-code": "Claude Code",
+    "codex": "Codex",
+    "pi": "Pi",
+    "dsh": "DSH",
+}
+
+
+def format_source_name(source: str) -> str:
+    key = (source or "antigravity").strip().lower()
+    return AGENT_DISPLAY_NAMES.get(key, source or "AI Agent")
+
+
+def _migrate_legacy_data_once(target: Path) -> None:
+    """One-time migration of config/stats from Antigravity-only data dir to ~/.smart-microbreak."""
+    if not LEGACY_AGY_DATA_DIR.exists():
+        return
+    if (target / "config.json").exists() or (target / "stats.json").exists():
+        return
+    try:
+        for fname in ("config.json", "stats.json"):
+            src = LEGACY_AGY_DATA_DIR / fname
+            dst = target / fname
+            if src.exists() and not dst.exists():
+                shutil.copy2(src, dst)
+    except OSError:
+        pass
 
 
 def get_data_dir() -> Path:
     override = os.environ.get("SMART_MICROBREAK_DATA_DIR")
-    path = Path(override) if override else (PLUGIN_ROOT / "data")
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    if override:
+        path = Path(override)
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+    SHARED_HOME_DIR.mkdir(parents=True, exist_ok=True)
+    _migrate_legacy_data_once(SHARED_HOME_DIR)
+    return SHARED_HOME_DIR
 
 
 def config_path() -> Path:
@@ -406,7 +444,7 @@ def ensure_daemon_running() -> tuple[bool, int | None]:
     except OSError:
         pass
 
-    daemon_script = PLUGIN_ROOT / "scripts" / "microbreak_daemon.py"
+    daemon_script = Path(__file__).resolve().parent / "microbreak_daemon.py"
     py_exe = resolve_pythonw_executable()
     env = os.environ.copy()
 

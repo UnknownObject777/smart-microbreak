@@ -1,54 +1,75 @@
-<#
+﻿<#
 .SYNOPSIS
-    Install or update the Smart Micro-Break plugin for Google Antigravity on Windows.
+    Install or update Smart Micro-Break across Antigravity, Claude Code, Codex, Pi (派), and DSH on Windows.
+.PARAMETER Target
+    auto (default: Antigravity + every detected local host), all, or comma-separated subset: antigravity,claude,codex,pi,dsh
+.PARAMETER Uninstall
+    Cleanly remove Smart Micro-Break hooks, extensions, and skills for the selected targets without touching other hooks.
 .EXAMPLE
     irm https://raw.githubusercontent.com/UnknownObject777/smart-microbreak/main/install.ps1 | iex
+.EXAMPLE
+    .\install.ps1 -Target all
+.EXAMPLE
+    .\install.ps1 -Target claude,codex,pi,dsh
 #>
+param(
+    [string]$Target = 'auto',
+    [switch]$Uninstall
+)
+
 $ErrorActionPreference = 'Stop'
 
 $RepoUrl = 'https://github.com/UnknownObject777/smart-microbreak.git'
-$PluginsRoot = Join-Path $env:USERPROFILE '.gemini\config\plugins'
-$TargetDir = Join-Path $PluginsRoot 'smart-microbreak'
+$SharedRoot = Join-Path $env:USERPROFILE '.smart-microbreak'
+$RepoStage = Join-Path $SharedRoot 'repo'
 
-New-Item -ItemType Directory -Force -Path $PluginsRoot | Out-Null
-
-$LocalSource = if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'plugin.json'))) { $PSScriptRoot } else { $null }
-
-if ($LocalSource -and ($LocalSource.TrimEnd('\') -ne $TargetDir.TrimEnd('\'))) {
-    Write-Host "[Smart Micro-Break] Installing from local directory: $LocalSource" -ForegroundColor Cyan
-    New-Item -ItemType Directory -Force -Path $TargetDir, "$TargetDir\assets", "$TargetDir\scripts", "$TargetDir\skills\smart-microbreak" | Out-Null
-    Copy-Item (Join-Path $LocalSource 'plugin.json') $TargetDir -Force
-    Copy-Item (Join-Path $LocalSource 'hooks.json') $TargetDir -Force
-    Copy-Item (Join-Path $LocalSource 'README.md') $TargetDir -Force
-    Copy-Item (Join-Path $LocalSource 'LICENSE') $TargetDir -Force -ErrorAction SilentlyContinue
-    Copy-Item (Join-Path $LocalSource 'assets\logo.svg') (Join-Path $TargetDir 'assets') -Force
-    Copy-Item (Join-Path $LocalSource 'skills\smart-microbreak\SKILL.md') (Join-Path $TargetDir 'skills\smart-microbreak') -Force
-    Get-ChildItem (Join-Path $LocalSource 'scripts') -File | Where-Object { $_.Extension -in @('.py', '.cmd') } | ForEach-Object {
-        Copy-Item $_.FullName (Join-Path $TargetDir 'scripts') -Force
+function Resolve-PythonExe {
+    $cmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    if ($env:CONDA_PREFIX -and (Test-Path (Join-Path $env:CONDA_PREFIX 'python.exe'))) {
+        return (Join-Path $env:CONDA_PREFIX 'python.exe')
     }
-} elseif (Test-Path (Join-Path $TargetDir '.git')) {
-    Write-Host "[Smart Micro-Break] Updating existing git installation in $TargetDir" -ForegroundColor Cyan
-    git -C $TargetDir pull --ff-only
-} elseif (-not (Test-Path $TargetDir)) {
-    Write-Host "[Smart Micro-Break] Cloning from $RepoUrl to $TargetDir" -ForegroundColor Cyan
-    git clone --depth 1 $RepoUrl $TargetDir
-} else {
-    Write-Host "[Smart Micro-Break] Plugin directory already exists at $TargetDir" -ForegroundColor Yellow
+    $envTxt = Join-Path $env:USERPROFILE '.conda\environments.txt'
+    if (Test-Path $envTxt) {
+        foreach ($line in (Get-Content $envTxt)) {
+            $cand = Join-Path $line.Trim() 'python.exe'
+            if ($line.Trim() -and (Test-Path $cand)) { return $cand }
+        }
+    }
+    return $null
 }
 
-$Py = (Get-Command python -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
-if (-not $Py -and (Test-Path "$env:USERPROFILE\.conda\environments.txt")) {
-    foreach ($line in (Get-Content "$env:USERPROFILE\.conda\environments.txt")) {
-        $cand = Join-Path $line.Trim() 'python.exe'
-        if (Test-Path $cand) { $Py = $cand; break }
+$LocalSource = if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'scripts\install_adapters.py'))) { $PSScriptRoot } else { $null }
+
+if (-not $LocalSource) {
+    New-Item -ItemType Directory -Force -Path $SharedRoot | Out-Null
+    if (Test-Path (Join-Path $RepoStage '.git')) {
+        Write-Host "[Smart Micro-Break] Updating source cache in $RepoStage" -ForegroundColor Cyan
+        git -C $RepoStage pull --ff-only
+    } else {
+        Write-Host "[Smart Micro-Break] Cloning from $RepoUrl to $RepoStage" -ForegroundColor Cyan
+        git clone --depth 1 $RepoUrl $RepoStage
     }
+    $LocalSource = $RepoStage
 }
 
-if ($Py) {
-    Write-Host "[Smart Micro-Break] Running self-check and starting monitor daemon..." -ForegroundColor Green
-    & $Py (Join-Path $TargetDir 'scripts\microbreak_cli.py') daemon restart
-    & $Py (Join-Path $TargetDir 'scripts\microbreak_cli.py') status
-    Write-Host "`nInstalled successfully! Antigravity will auto-discover smart-microbreak on your next turn." -ForegroundColor Green
-} else {
-    Write-Warning "Python 3.10+ was not found automatically. Please install Python 3.10+ and run: python `"$TargetDir\scripts\microbreak_cli.py`" doctor"
+$Py = Resolve-PythonExe
+if (-not $Py) {
+    throw "Python 3.10+ not found. Please install Python 3.10+ and re-run install.ps1."
+}
+
+$installer = Join-Path $LocalSource 'scripts\install_adapters.py'
+$pyArgs = @($installer, '--repo-root', $LocalSource, '--targets', $Target)
+if ($Uninstall) { $pyArgs += '--uninstall' }
+
+Write-Host "[Smart Micro-Break] Running multi-host installer (targets=$Target)..." -ForegroundColor Cyan
+& $Py @pyArgs
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+$cli = Join-Path $SharedRoot 'core\scripts\microbreak_cli.py'
+if (-not $Uninstall -and (Test-Path $cli)) {
+    Write-Host "`n[Smart Micro-Break] Restarting shared monitor daemon..." -ForegroundColor Green
+    & $Py $cli daemon restart
+    & $Py $cli status
+    Write-Host "`nInstalled successfully! All selected AI hosts now share ~/.smart-microbreak/." -ForegroundColor Green
 }

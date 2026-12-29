@@ -1,0 +1,40 @@
+{
+  "name": "smart-microbreak",
+  "version": "0.2.0",
+  "description": "Agent-aware smart micro-break and flow-protected anti-sedentary plugin for Codex, Antigravity, Claude Code, Pi, and DSH.",
+  "author": {
+    "name": "UnknownObject777"
+  },
+  "homepage": "https://github.com/UnknownObject777/smart-microbreak",
+  "repository": "https://github.com/UnknownObject777/smart-microbreak",
+  "license": "MIT",
+  "keywords": [
+    "microbreak",
+    "productivity",
+    "health",
+    "flow-protection",
+    "screenpipe",
+    "hooks"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Smart Micro-Break",
+    "shortDescription": "AI thinking-window micro-breaks & flow-protected reminders",
+    "longDescription": "Turns long AI thinking and build/test windows into healthy micro-breaks with completion recall, and protects deep focus with natural-breakpoint sedentary reminders plus optional screenpipe and Telegram integration.",
+    "developerName": "UnknownObject777",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://github.com/UnknownObject777/smart-microbreak",
+    "defaultPrompt": [
+      "查看智能微休息当前状态和今日专注报告",
+      "测试一次 AI 思考窗口微休息提醒和完成召回",
+      "调整微休息阈值、语音播报或配置 Telegram / screenpipe"
+    ],
+    "brandColor": "#0F766E",
+    "logo": "./assets/logo.svg",
+    "screenshots": []
+  }
+}

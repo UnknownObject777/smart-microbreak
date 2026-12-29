@@ -1,0 +1,4 @@
+interface:
+  display_name: "Smart Micro-Break"
+  short_description: "AI thinking-window micro-breaks & flow-protected anti-sedentary reminders."
+  default_prompt: "Use $smart-microbreak to check live focus/micro-break status, view daily reports, test break/recall notifications, or configure thresholds and screenpipe/Telegram."

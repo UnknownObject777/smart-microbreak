@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  test:
+  python-core:
     strategy:
       matrix:
         os: [windows-latest, ubuntu-latest]
@@ -18,8 +18,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Validate plugin.json and hooks.json
+      - name: Validate all plugin & hook JSON manifests
         run: |
-          python -c "import json, pathlib; json.loads(pathlib.Path('plugin.json').read_text(encoding='utf-8')); json.loads(pathlib.Path('hooks.json').read_text(encoding='utf-8')); print('Manifests valid')"
-      - name: Run unit and hook contract tests
+          python -c "import json, pathlib; files = ['plugin.json', 'hooks.json', '.claude-plugin/plugin.json', '.claude-plugin/marketplace.json', 'hooks/hooks.json', '.codex-plugin/plugin.json', '.agents/plugins/marketplace.json', 'adapters/codex/hooks.json', 'adapters/dsh/package.json']; [json.loads(pathlib.Path(f).read_text(encoding='utf-8')) for f in files]; print(f'Validated {len(files)} JSON manifests')"
+      - name: Run Python core, multi-agent & installer tests
         run: python scripts/test_microbreak.py
+
+  dsh-adapter:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        node-version: ["22"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Run DSH (dsh-go) Cordis plugin tests
+        working-directory: adapters/dsh
+        run: node --test test/*.test.js

@@ -1,0 +1,18 @@
+{
+  "name": "smart-microbreak",
+  "owner": {
+    "name": "UnknownObject777",
+    "url": "https://github.com/UnknownObject777"
+  },
+  "metadata": {
+    "description": "Smart Micro-Break multi-agent plugin for Antigravity, Claude Code, Codex, Pi, and DSH."
+  },
+  "plugins": [
+    {
+      "name": "smart-microbreak",
+      "source": "./",
+      "description": "Agent-aware smart micro-break and flow-protected anti-sedentary reminders with completion recall and optional screenpipe/Telegram integration.",
+      "version": "0.2.0"
+    }
+  ]
+}

@@ -26,6 +26,7 @@ from common import (
     daemon_state_path,
     daemon_stop_flag_path,
     format_duration,
+    format_source_name,
     get_data_dir,
     is_in_quiet_hours,
     is_snoozed,
@@ -44,7 +45,23 @@ from sensors import (
 )
 
 UNREAD_PREFIX_RE = re.compile(r"^\(\d+\+?\)\s*")
-ANTIGRAVITY_APP_HINTS = ("antigravity", "electron", "code", "windsurf", "cursor")
+ANTIGRAVITY_APP_HINTS = (
+    "antigravity",
+    "electron",
+    "code",
+    "windsurf",
+    "cursor",
+    "windowsterminal",
+    "wt",
+    "pwsh",
+    "powershell",
+    "cmd",
+    "wezterm",
+    "alacritty",
+    "claude",
+    "codex",
+    "dsh",
+)
 
 
 def _clean_title(title: str) -> str:
@@ -52,7 +69,13 @@ def _clean_title(title: str) -> str:
 
 
 def _is_heavy_task(tool_name: str, command: str, patterns: list[str]) -> bool:
-    if tool_name in ("run_workflow", "invoke_subagent"):
+    if tool_name.lower() in (
+        "run_workflow",
+        "invoke_subagent",
+        "agent",
+        "task",
+        "subagent",
+    ):
         return True
     cmd_l = (command or "").lower()
     return any(str(p).lower() in cmd_l for p in patterns if p)
@@ -61,16 +84,17 @@ def _is_heavy_task(tool_name: str, command: str, patterns: list[str]) -> bool:
 def _describe_agent_activity(conv: dict[str, Any]) -> str:
     phase = conv.get("phase", "")
     tool = conv.get("current_tool", "")
+    tool_l = tool.lower()
     cmd = conv.get("current_command", "")
     if phase == "tool_running":
-        if tool == "run_command" and cmd:
+        if tool_l in ("run_command", "bash", "shell", "pwsh", "exec_command", "run_code") and cmd:
             short = cmd[:36] + ("…" if len(cmd) > 36 else "")
             return f"执行命令 `{short}`"
-        if tool == "run_workflow":
+        if tool_l == "run_workflow":
             return "运行多智能体工作流"
-        if tool == "invoke_subagent":
+        if tool_l in ("invoke_subagent", "agent", "task", "subagent"):
             return f"委派子任务（{cmd[:24]}）" if cmd else "运行子智能体"
-        if tool == "search_web":
+        if tool_l in ("search_web", "websearch", "webfetch"):
             return "检索网络资料"
         return f"执行工具 {tool}"
     return "深度思考与生成"
@@ -253,7 +277,8 @@ class MicroBreakEngine:
                     continue
 
                 if phase in ("thinking", "thinking_next", "tool_running") and turn_id:
-                    active_agent_summary = f"{phase} ({_describe_agent_activity(conv)})"
+                    src_label = format_source_name(str(conv.get("source") or "antigravity"))
+                    active_agent_summary = f"{src_label}: {phase} ({_describe_agent_activity(conv)})"
                     self.turn_max_idle[turn_id] = max(
                         self.turn_max_idle.get(turn_id, 0.0), idle_sec
                     )
@@ -282,24 +307,24 @@ class MicroBreakEngine:
                                 else aw_cfg.get("tool_threshold_sec", 15)
                             )
                             if phase_elapsed >= thr:
-                                trigger_reason = f"{_describe_agent_activity(conv)}（已运行 {int(phase_elapsed)}s）"
+                                trigger_reason = f"{src_label} 正在{_describe_agent_activity(conv)}（已运行 {int(phase_elapsed)}s）"
                         else:
                             think_thr = float(aw_cfg.get("thinking_threshold_sec", 20))
                             busy_thr = float(aw_cfg.get("turn_busy_threshold_sec", 30))
                             if phase_elapsed >= think_thr:
-                                trigger_reason = f"AI 正在深度思考（已持续 {int(phase_elapsed)}s）"
+                                trigger_reason = f"{src_label} 正在深度思考（已持续 {int(phase_elapsed)}s）"
                             elif turn_elapsed >= busy_thr:
-                                trigger_reason = f"AI 连续执行多步任务（已持续 {int(turn_elapsed)}s）"
+                                trigger_reason = f"{src_label} 连续执行多步任务（已持续 {int(turn_elapsed)}s）"
 
                         if trigger_reason:
                             tip_title, tip_desc = pick_break_tip(lang)
-                            title = f"🌿 AI 思考窗口 · 趁现在{tip_title}"
+                            title = f"🌿 {src_label} 思考窗口 · 趁现在{tip_title}"
                             body = (
                                 f"{trigger_reason}。{tip_desc}"
                                 f" 完成后我会发提示音叫你回来验收～"
                             )
                             voice_text = (
-                                f"AI 正在工作，趁现在{tip_title}，活动一下肩颈吧，完成后我会叫你。"
+                                f"{src_label} 正在工作，趁现在{tip_title}，活动一下肩颈吧，完成后我会叫你。"
                             )
                             res = self.notify_fn(
                                 cfg,
@@ -317,7 +342,7 @@ class MicroBreakEngine:
                                 "agent_window_break",
                                 f"{trigger_reason} -> {tip_title}",
                                 now,
-                                {"channels": res.get("channels", [])},
+                                {"source": str(conv.get("source") or "antigravity"), "channels": res.get("channels", [])},
                             )
                             actions.append({"kind": "agent_window_break", "result": res})
 
@@ -330,6 +355,7 @@ class MicroBreakEngine:
                         and (now - stopped_at) <= 60.0
                         and turn_id not in self.recalled_turns
                     ):
+                        src_label = format_source_name(str(conv.get("source") or "antigravity"))
                         term_reason = str(conv.get("termination_reason", ""))
                         turn_dur = float(conv.get("turn_duration", 0.0) or 0.0)
                         was_break_notified = turn_id in self.notified_turns
@@ -347,7 +373,7 @@ class MicroBreakEngine:
                             rest_credited = True
                             self._record_event(
                                 "microbreak_credited",
-                                f"AI 窗口期间实际离屏休息 {int(peak_idle)}s，已抵扣 {int(bonus_sec // 60)} 分钟疲劳值",
+                                f"{src_label} 窗口期间实际离屏休息 {int(peak_idle)}s，已抵扣 {int(bonus_sec // 60)} 分钟疲劳值",
                                 now,
                             )
 
@@ -371,11 +397,11 @@ class MicroBreakEngine:
                                 if rest_credited
                                 else ""
                             )
-                            title = "✅ AI 任务已完成 · 可以回来验收啦"
+                            title = f"✅ {src_label} 任务已完成 · 可以回来验收啦"
                             body = (
-                                f"本轮 Antigravity 任务耗时 {format_duration(turn_dur)}，现已完成并等待你的验收。{credit_note}"
+                                f"本轮 {src_label} 任务耗时 {format_duration(turn_dur)}，现已完成并等待你的验收。{credit_note}"
                             )
-                            voice_text = "AI 任务完成了，可以回来验收结果啦。"
+                            voice_text = f"{src_label} 任务完成了，可以回来验收结果啦。"
                             res = self.notify_fn(
                                 cfg,
                                 event_type="recall",
@@ -388,9 +414,9 @@ class MicroBreakEngine:
                             )
                             self._record_event(
                                 "recall",
-                                f"任务完成召回（耗时 {format_duration(turn_dur)}）",
+                                f"{src_label} 任务完成召回（耗时 {format_duration(turn_dur)}）",
                                 now,
-                                {"channels": res.get("channels", [])},
+                                {"source": str(conv.get("source") or "antigravity"), "channels": res.get("channels", [])},
                             )
                             actions.append({"kind": "recall", "result": res})
 

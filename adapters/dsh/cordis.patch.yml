@@ -1,0 +1,6 @@
+# Applied when a profile adds this bundle:
+#   dsh plugin --profile web add /absolute/path/to/adapters/dsh
+#   dsh plugin --profile desktop add /absolute/path/to/adapters/dsh
+- insert:
+    - id: dsh-smart-microbreak
+      name: dsh-smart-microbreak

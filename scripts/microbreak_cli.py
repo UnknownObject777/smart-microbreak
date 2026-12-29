@@ -257,7 +257,15 @@ def cmd_status(args: argparse.Namespace) -> int:
         "meeting": meeting,
         "screenpipe": sp,
         "agent_last_event": astate.get("last_event", "none"),
+        "agent_last_source": astate.get("last_source", "none"),
         "agent_conversations": len(astate.get("conversations", {}) or {}),
+        "agent_sources_seen": sorted(
+            {
+                str((c or {}).get("source", "antigravity"))
+                for c in (astate.get("conversations") or {}).values()
+                if isinstance(c, dict)
+            }
+        ),
         "channels": channels,
     }
 
@@ -291,8 +299,12 @@ def cmd_status(args: argparse.Namespace) -> int:
     if meeting.get("ignored_mic_apps"):
         print(f"已忽略麦克风: {', '.join(meeting['ignored_mic_apps'])} (后台工具不误判为会议)")
     print(
-        f"Screenpipe : {'🟢 已连接 (' + sp['mode'] + ')' if sp.get('available') else '⚪ 未安装/未启动（纯本地 Win32 + Antigravity Hooks 独立运行中）'}"
+        f"Screenpipe : {'🟢 已连接 (' + sp['mode'] + ')' if sp.get('available') else '⚪ 未安装/未启动（纯本地 Win32 + 多端 Agent Hooks 独立运行中）'}"
     )
+    if payload["agent_sources_seen"]:
+        print(
+            f"活跃 Agent : {', '.join(payload['agent_sources_seen'])}（最近事件: {payload['agent_last_source']}/{payload['agent_last_event']}）"
+        )
     print(f"通知通道   : {', '.join(channels) if channels else '全部关闭'}")
     print(
         f"玩法 A 阈值: 思考≥{cfg['agent_window']['thinking_threshold_sec']}s / 重型任务≥{cfg['agent_window']['heavy_tool_threshold_sec']}s / 冷却 {cfg['agent_window']['break_cooldown_sec']}s"
@@ -487,9 +499,11 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
         checks.append({"check": name, "ok": ok, "detail": detail})
 
     add("python", True, f"{sys.executable} ({sys.version.split()[0]})")
-    add("plugin_json", (PLUGIN_ROOT / "plugin.json").exists(), str(PLUGIN_ROOT / "plugin.json"))
-    add("hooks_json", (PLUGIN_ROOT / "hooks.json").exists(), str(PLUGIN_ROOT / "hooks.json"))
-    add("run_hook_cmd", (PLUGIN_ROOT / "scripts" / "run_hook.cmd").exists(), "Windows hook wrapper")
+    agy_root = Path.home() / ".gemini" / "config" / "plugins" / "smart-microbreak"
+    manifest_root = agy_root if (agy_root / "plugin.json").exists() else PLUGIN_ROOT
+    add("plugin_json", (manifest_root / "plugin.json").exists(), str(manifest_root / "plugin.json"))
+    add("hooks_json", (manifest_root / "hooks.json").exists(), str(manifest_root / "hooks.json"))
+    add("run_hook_cmd", (Path(__file__).resolve().parent / "run_hook.cmd").exists(), "Windows hook wrapper")
 
     try:
         idle = get_idle_seconds()
@@ -509,6 +523,17 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
 
     sp = ScreenpipeSensor().poll((cfg.get("sensors") or {}).get("screenpipe") or {}, force=True)
     add("screenpipe_optional", True, f"connected ({sp['mode']})" if sp["available"] else "not installed (native mode active)")
+
+    home = Path.home()
+    adapters = {
+        "antigravity": (home / ".gemini" / "config" / "plugins" / "smart-microbreak" / "plugin.json").exists(),
+        "claude_code": (home / ".claude" / "skills" / "smart-microbreak" / "SKILL.md").exists(),
+        "codex": (home / ".codex" / "hooks.json").exists()
+        and "smart-microbreak" in (home / ".codex" / "hooks.json").read_text(encoding="utf-8", errors="ignore"),
+        "pi": (home / ".pi" / "agent" / "extensions" / "smart-microbreak.ts").exists(),
+        "dsh_skill": (home / ".dsh" / "skills" / "smart-microbreak" / "SKILL.md").exists(),
+    }
+    add("installed_adapters", True, ", ".join(f"{k}={'on' if v else 'off'}" for k, v in adapters.items()))
 
     print(json.dumps(checks, ensure_ascii=False, indent=2))
     return 0

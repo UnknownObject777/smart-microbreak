@@ -1,0 +1,20 @@
+{
+  "name": "smart-microbreak",
+  "interface": {
+    "displayName": "Smart Micro-Break"
+  },
+  "plugins": [
+    {
+      "name": "smart-microbreak",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

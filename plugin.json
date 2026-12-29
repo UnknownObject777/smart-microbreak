@@ -1,8 +1,8 @@
 {
   "name": "smart-microbreak",
   "displayName": "Smart Micro-Break",
-  "description": "Agent-aware smart micro-break and flow-protected anti-sedentary plugin: uses Antigravity thinking/long-task windows for quick breaks with completion recall, plus natural-breakpoint sedentary reminders with optional screenpipe and Telegram integration.",
-  "version": "0.1.0",
+  "description": "Multi-agent smart micro-break & flow-protected anti-sedentary plugin for Antigravity, Claude Code, Codex, Pi (派), and DSH: turns long AI thinking/tool windows into micro-breaks with completion recall, plus natural-breakpoint sedentary reminders with optional screenpipe & Telegram.",
+  "version": "0.2.0",
   "author": {
     "name": "UnknownObject777",
     "url": "https://github.com/UnknownObject777"
